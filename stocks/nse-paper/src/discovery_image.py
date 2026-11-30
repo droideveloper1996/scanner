@@ -45,7 +45,7 @@ def write_image(path, report):
                              key=lambda plan: plan["trigger"])) for title, low, high in PRICE_BANDS]
     groups = [(title, rows) for title, rows in groups if rows]
     bottom = 505 + 39 * len(groups) + 63 * max(1, len(plans))
-    image = Image.new("RGB", (WIDTH, bottom + 260), BACKGROUND)
+    image = Image.new("RGB", (WIDTH, bottom + 471), BACKGROUND)
     draw = ImageDraw.Draw(image)
 
     def text(at, content, size, color=INK, bold=False, anchor=None, width=None):
@@ -100,8 +100,27 @@ def write_image(path, report):
     summary = report["summary"]
     text((49, bottom + 143), f"{summary['listed']:,} equities checked   /   {summary['watches']} watch candidates   /   "
                             f"{summary['risks']} risk flags", 26, BLUE, True, width=1020)
-    if report["risks"]:
-        risk = report["risks"][0]
-        text((49, bottom + 192), f"Risk example   {risk['symbol']}   {risk['day_pct']:+.2f}%   /   {risk['flags'][0]}",
-             25, MUTED, width=1020)
+    breakouts = [row for row in report["watches"] if row["status"] == "breakout watch"][:3]
+
+    def market_panel(x, title, rows, color, risk=False):
+        y, panel_width = bottom + 198, 499
+        draw.rounded_rectangle((x, y, x + panel_width, y + 231), radius=16, fill=WHITE)
+        text((x + 18, y + 14), title, 29, color, True)
+        y += 54
+        if not rows:
+            text((x + 18, y + 6), "No matches this session", 24, MUTED)
+        for row in rows:
+            draw.line((x + 17, y, x + panel_width - 17, y), fill=GRID)
+            text((x + 18, y + 5), row["symbol"], 26, INK, True, width=290)
+            text((x + panel_width - 18, y + 19), f"{row['day_pct']:+.2f}%", 25, color, True, "rm")
+            if risk:
+                detail = row["flags"][0]
+            else:
+                volume = f"  /  {row['rvol']:g}× volume" if row["rvol"] is not None else ""
+                detail = f"Close {row['close']:,.2f}" + volume
+            text((x + 18, y + 33), detail, 21, MUTED, width=panel_width - 36)
+            y += 57
+
+    market_panel(49, "Breakout watch", breakouts, GREEN)
+    market_panel(572, "Risk review", report["risks"][:3], "#805214", risk=True)
     image.save(path, optimize=True)
