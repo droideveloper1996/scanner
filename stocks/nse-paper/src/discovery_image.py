@@ -57,7 +57,7 @@ def write_image(path, report):
         draw.text(at, content, fill=color, font=face, anchor=anchor)
 
     draw.rectangle((0, 0, WIDTH, 233), fill=BLUE)
-    text((48, 35), "NSE  /  PAPER WATCHLIST", 26, "#A7CDDE", True)
+    text((48, 35), "Suggested Stocks for", 26, "#A7CDDE", True)
     text((46, 83), date_heading(report), 69, WHITE, True, width=1025)
     source = date.fromisoformat(report["date"])
     text((50, 173), f"Based on the {source.day} {source:%B %Y} close", 29, "#D6E3EA")
