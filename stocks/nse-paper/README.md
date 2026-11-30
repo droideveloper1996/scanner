@@ -123,7 +123,8 @@ when Yahoo has candles for that stock.
 
 The `nse-discovery` GitHub Action runs at 18:45 IST on weekdays, once the
 workflow is published. It saves the report as an artifact. With stock Telegram credentials, the
-owner receives a PNG table of the watch and risk lists plus the full CSV. The
+owner receives a PNG table of the watch and risk lists. The full CSV is
+available in the dashboard and GitHub artifact. The
 existing intraday workflow can load up to eight recent low-price discovery
 candidates in addition to its defaults. An explicit `ALERT_STOCKS` override
 continues to control the intraday universe. The bulk scan remains end-of-day.

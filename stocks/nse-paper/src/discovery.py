@@ -350,16 +350,9 @@ def main():
             parser.exit(1, "A Telegram token and chat are required for notification.\n")
         sent = OUTPUT / "sent.json"
         already_sent = json.loads(sent.read_text()) if sent.is_file() else {}
-        if already_sent.get("date") != report["date"]:
-            already_sent = {"date": report["date"]}
-        for filename, kind, label in (
-            ("summary.png", "photo", "NSE discovery watchlist"),
-            ("coverage.csv", "document", "NSE discovery full coverage"),
-        ):
-            if not already_sent.get(kind):
-                telegram.send_file(OUTPUT / filename, kind, f"{label} · {report['date']}")
-                already_sent[kind] = True
-                journal.write_json(sent, already_sent)
+        if already_sent.get("date") != report["date"] or not already_sent.get("photo"):
+            telegram.send_photo(OUTPUT / "summary.png", f"NSE discovery watchlist · {report['date']}")
+            journal.write_json(sent, {"date": report["date"], "photo": True})
 
 
 if __name__ == "__main__":

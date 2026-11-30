@@ -29,15 +29,14 @@ def send(text):
             raise RuntimeError(f"Telegram returned HTTP {response.status_code}")
 
 
-def send_file(path, kind, caption):
+def send_photo(path, caption):
     token, chat = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
     if not token or not chat:
         raise RuntimeError("Telegram credentials are required to upload a report")
-    method = {"photo": "sendPhoto", "document": "sendDocument"}[kind]
     try:
         with path.open("rb") as stream:
-            response = requests.post(f"https://api.telegram.org/bot{token}/{method}", timeout=30,
-                                     data={"chat_id": chat, "caption": caption}, files={kind: stream})
+            response = requests.post(f"https://api.telegram.org/bot{token}/sendPhoto", timeout=30,
+                                     data={"chat_id": chat, "caption": caption}, files={"photo": stream})
     except requests.RequestException:
         raise RuntimeError("Telegram file upload failed") from None
     if not response.ok or not response.json().get("ok"):
