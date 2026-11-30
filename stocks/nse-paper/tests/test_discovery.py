@@ -53,5 +53,17 @@ class DiscoveryTests(unittest.TestCase):
                     prior_high=98, low=97)
         picks = D.next_session_plans([base, base | {"symbol": "THIN", "median_turnover_lakh": 100},
                                      base | {"symbol": "HIGH", "high": 150},
-                                     base | {"symbol": "WIDE", "prior_high": 80}])
-        self.assertEqual(picks, [dict(symbol="GOOD", trigger=100, stop=98, target=104)])
+                                     base | {"symbol": "WIDE", "prior_high": 80, "low": 80}])
+        self.assertEqual(picks, [dict(symbol="GOOD", trigger=100, stop=98, target=104, max_price=149.99)])
+
+    def test_generator_picks_across_price_bands(self):
+        examples = [
+            dict(symbol="A", close=100, high=100, low=96, prior_high=97, median_turnover_lakh=9000),
+            dict(symbol="B", close=101, high=101, low=96, prior_high=98, median_turnover_lakh=8000),
+            dict(symbol="C", close=102, high=102, low=98, prior_high=99, median_turnover_lakh=7000),
+            dict(symbol="D", close=200, high=200, low=194, prior_high=199, median_turnover_lakh=2000),
+            dict(symbol="E", close=670, high=675, low=650, prior_high=670, median_turnover_lakh=1500),
+        ]
+        result = D.next_session_plans(examples)
+        self.assertEqual([row["symbol"] for row in result], ["A", "B", "D", "E"])
+        self.assertEqual(result[2]["stop"], 194)

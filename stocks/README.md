@@ -114,8 +114,9 @@ outside the price range does not hide an exit.
 ## Automated next-session paper plans
 
 The stock workflow checks the plans in `paper-plans.json` on their named
-IST trading date. On other sessions, the latest discovery report can add up
-to four liquid watch candidates with triggers under ₹150. Each plan is
+IST trading date. On other sessions, the latest discovery report can add liquid watch candidates across the under-₹150, ₹150–300, ₹300–600,
+₹600–1,200, ₹1,200–2,500, and ₹2,500–5,000 bands. It takes up to two
+from the first band and one from each other band when qualified. Each plan is
 evaluated on its first session with usable candles. With an explicit
 `ALERT_STOCKS` universe, automatic discovery plans are limited to that
 universe. Dated plans explicitly add the listed symbols for the day.

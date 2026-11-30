@@ -41,9 +41,12 @@ test('invalidated plans do not re-arm and stale candles do not send new entries'
   assert.equal(advancePlan(plan, [crossed], at('11:00'), 'plan').notice, undefined);
 });
 
-test('uses the three requested plans on their date and takes newer discovery candidates on other dates', () => {
+test('retains the three original plans and accepts the five higher-price plans', () => {
   const pinned = loadPlans('2026-12-01', null).pinned;
-  assert.deepEqual(pinned.map(item => item.symbol), ['IDFCFIRSTB', 'VMM', 'PWL']);
+  assert.deepEqual(pinned.slice(0, 3).map(item => item.symbol), ['IDFCFIRSTB', 'VMM', 'PWL']);
+  assert.equal(pinned.length, 8);
+  assert.ok(pinned.slice(3).every(item => item.trigger >= 150));
+  assert.ok(maximumReference(pinned.at(-1)!) > 2500);
   assert.ok(pinned.every(item => maximumReference(item) > item.trigger));
   assert.equal(loadPlans('2026-12-02', { date: '2026-12-01', paper_plans: [plan] }).discovered.length, 1);
   assert.equal(loadPlans('2026-12-02', { date: '2026-11-01', paper_plans: [plan] }).discovered.length, 0);

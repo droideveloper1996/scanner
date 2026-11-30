@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { completedRegularBars, QUARTER, sessionDate } from './candle-alerts.ts';
 import type { Bar } from './types.ts';
 
-export type WatchPlan = { symbol: string; trigger: number; stop: number; target: number };
+export type WatchPlan = { symbol: string; trigger: number; stop: number; target: number; max_price?: number };
 type Phase = 'watch' | 'retest' | 'confirmed' | 'invalid';
 export type PlanState = { key: string; session: string; last?: number; phase: Phase };
 export type PlanNotice = { kind: 'plan-retest' | 'plan-confirmed' | 'plan-invalid'; bar: Bar; retest: boolean };
@@ -19,7 +19,7 @@ export function maximumReference(plan: WatchPlan) {
   const rewardLimit = (plan.target + MIN_NET_R * plan.stop) / ((1 + MIN_NET_R) * (1 + COST));
   const gapLimit = plan.trigger + 0.5 * (plan.trigger - plan.stop);
   // Round down so the displayed amount is also acceptable.
-  return Math.floor(Math.min(rewardLimit, gapLimit, 149.99) * 100) / 100;
+  return Math.floor(Math.min(rewardLimit, gapLimit, plan.max_price ?? Infinity) * 100) / 100;
 }
 
 function validPlan(value: unknown): value is WatchPlan {
@@ -27,7 +27,8 @@ function validPlan(value: unknown): value is WatchPlan {
   const p = value as WatchPlan;
   return typeof p.symbol === 'string' && /^[A-Z0-9&-]{1,20}$/.test(p.symbol)
     && [p.trigger, p.stop, p.target].every(Number.isFinite)
-    && 0 < p.stop && p.stop < p.trigger && p.trigger < 150 && p.trigger < p.target
+    && 0 < p.stop && p.stop < p.trigger && p.trigger < p.target
+    && (p.max_price === undefined || (Number.isFinite(p.max_price) && p.max_price > p.trigger))
     && maximumReference(p) > p.trigger;
 }
 
@@ -44,7 +45,7 @@ export function loadPlans(today: string, report: unknown): { pinned: WatchPlan[]
   if (!feed || typeof feed.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(feed.date)
       || !Array.isArray(feed.paper_plans)) return { pinned: [], discovered: [], source: '' };
   const age = (Date.parse(today) - Date.parse(feed.date)) / 86_400_000;
-  return { pinned: [], discovered: age >= 1 && age <= 7 ? feed.paper_plans.filter(validPlan).slice(0, 4) : [], source: feed.date };
+  return { pinned: [], discovered: age >= 1 && age <= 7 ? feed.paper_plans.filter(validPlan).slice(0, 8) : [], source: feed.date };
 }
 
 export function advancePlan(plan: WatchPlan, bars: Bar[], now: number, key: string, previous?: PlanState):

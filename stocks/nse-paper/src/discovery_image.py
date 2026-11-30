@@ -21,7 +21,7 @@ def font(size, bold=False):
 def write_image(path, report):
     watches = report["watches"][:6]
     risks = report["risks"][:5]
-    plans = report.get("display_plans", [])[:4]
+    plans = report.get("display_plans", [])[:8]
     height = (580 + len(plans) * 59 if plans else 450) + (max(len(watches), 1) + max(len(risks), 1)) * 59
     image = Image.new("RGB", (WIDTH, height), BG)
     draw = ImageDraw.Draw(image)

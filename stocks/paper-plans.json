@@ -1,7 +1,55 @@
 {
   "2026-12-01": [
-    {"symbol": "IDFCFIRSTB", "trigger": 88.99, "stop": 87.01, "target": 92.95},
-    {"symbol": "VMM", "trigger": 100.00, "stop": 97.82, "target": 104.36},
-    {"symbol": "PWL", "trigger": 141.10, "stop": 138.70, "target": 145.90}
+    {
+      "symbol": "IDFCFIRSTB",
+      "trigger": 88.99,
+      "stop": 87.01,
+      "target": 92.95,
+      "max_price": 149.99
+    },
+    {
+      "symbol": "VMM",
+      "trigger": 100.0,
+      "stop": 97.82,
+      "target": 104.36,
+      "max_price": 149.99
+    },
+    {
+      "symbol": "PWL",
+      "trigger": 141.1,
+      "stop": 138.7,
+      "target": 145.9,
+      "max_price": 149.99
+    },
+    {
+      "symbol": "MOTHERSON",
+      "trigger": 172.93,
+      "stop": 169.69,
+      "target": 179.41
+    },
+    {
+      "symbol": "FEDERALBNK",
+      "trigger": 377.6,
+      "stop": 362.55,
+      "target": 407.7
+    },
+    {
+      "symbol": "INFY",
+      "trigger": 1198.8,
+      "stop": 1153.5,
+      "target": 1289.4
+    },
+    {
+      "symbol": "HCLTECH",
+      "trigger": 1469.0,
+      "stop": 1408.1,
+      "target": 1590.8
+    },
+    {
+      "symbol": "TCS",
+      "trigger": 2640.3,
+      "stop": 2539.4,
+      "target": 2842.1
+    }
   ]
 }

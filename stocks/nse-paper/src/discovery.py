@@ -211,19 +211,36 @@ def scan(securities, current, history, penny_max, min_turnover):
 
 
 def next_session_plans(watches):
-    candidates = sorted(watches, key=lambda row: -row["median_turnover_lakh"])
+    bands = ((0, 150, 2), (150, 300, 1), (300, 600, 1),
+             (600, 1200, 1), (1200, 2500, 1), (2500, 5000, 1))
+    candidates = sorted(watches, key=lambda row: (-row["median_turnover_lakh"], row["symbol"]))
     plans = []
-    for row in candidates:
-        if row["close"] >= 150 or row["median_turnover_lakh"] < 1000:
-            continue
-        trigger = ceil(max(row["high"], row["prior_high"]) * 100) / 100
-        stop = floor((row["prior_high"] if row["prior_high"] < row["close"] else row["low"]) * 100) / 100
-        risk = trigger - stop
-        if not 0 < risk / trigger <= .05 or trigger >= 149.98:
-            continue
-        plans.append(dict(symbol=row["symbol"], trigger=trigger, stop=stop,
-                          target=round(trigger + 2 * risk, 2)))
-    return plans[:4]
+    for low, high, limit in bands:
+        selected = 0
+        for row in candidates:
+            if not low <= row["close"] < high or row["median_turnover_lakh"] < 1000:
+                continue
+            trigger = ceil(max(row["high"], row["prior_high"]) * 100) / 100
+            if trigger >= high:
+                continue
+            # Prefer the breakout level. A level with too little room after costs
+            # can use the signal day's low if the resulting risk still fits.
+            stop_candidates = (row["prior_high"], row["low"]) if row["prior_high"] < row["close"] else (row["low"],)
+            for value in stop_candidates:
+                stop = floor(value * 100) / 100
+                risk = trigger - stop
+                if not .013 <= risk / trigger <= .05:
+                    continue
+                target = round(trigger + 2 * risk, 2)
+                cap = {"max_price": 149.99} if high == 150 else {}
+                if cap and trigger >= 149.98:
+                    continue
+                plans.append(dict(symbol=row["symbol"], trigger=trigger, stop=stop, target=target) | cap)
+                selected += 1
+                break
+            if selected == limit:
+                break
+    return plans
 
 
 def write_csv(path, rows):
