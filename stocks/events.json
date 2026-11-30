@@ -1,0 +1,16 @@
+[
+  {
+    "id": "rbi-mpc-2026-12",
+    "date": "2026-12-02",
+    "symbol": "*",
+    "name": "RBI Monetary Policy Committee meeting, 2–4 Dec",
+    "source": "https://www.rbi.org.in/Scripts/FS_PressRelease.aspx?prid=62422"
+  },
+  {
+    "id": "rbi-mpc-2027-02",
+    "date": "2027-02-03",
+    "symbol": "*",
+    "name": "RBI Monetary Policy Committee meeting, 3–5 Feb",
+    "source": "https://www.rbi.org.in/Scripts/FS_PressRelease.aspx?prid=62422"
+  }
+]

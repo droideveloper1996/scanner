@@ -1,0 +1,63 @@
+name: nse-discovery
+on:
+  schedule:
+    - cron: '15 13 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      notify:
+        description: Send today's result to the configured stock bot owner chat
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: nse-daily-discovery
+  cancel-in-progress: false
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: stocks/nse-paper
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'pandas>=2.1' 'requests>=2.31' 'Pillow>=10.1'
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            stocks/nse-paper/data/nse-archive
+            stocks/nse-paper/data/discovery/sent.json
+          key: nse-discovery-archive-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: nse-discovery-archive-
+      - name: Scan the NSE exchange files
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.STOCK_TELEGRAM_BOT_TOKEN || secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.STOCK_TELEGRAM_CHAT_ID || secrets.TELEGRAM_CHAT_ID }}
+          NOTIFY: ${{ github.event_name == 'schedule' || inputs.notify }}
+        run: |
+          if [ "$NOTIFY" = true ] && [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            python -m src.discovery --notify
+          else
+            python -m src.discovery
+          fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: nse-discovery
+          path: |
+            stocks/nse-paper/data/discovery/summary.png
+            stocks/nse-paper/data/discovery/latest.json
+            stocks/nse-paper/data/discovery/coverage.csv
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() }}
+        with:
+          path: |
+            stocks/nse-paper/data/nse-archive
+            stocks/nse-paper/data/discovery/sent.json
+          key: nse-discovery-archive-${{ github.run_id }}-${{ github.run_attempt }}

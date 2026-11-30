@@ -12,6 +12,10 @@ on:
         description: 'Run outside market hours (for a test)'
         type: boolean
         default: false
+      dry:
+        description: 'Check data and alert rules without sending messages or saving state'
+        type: boolean
+        default: false
       test:
         description: 'Send one sample message to Telegram, then stop'
         type: boolean
@@ -43,6 +47,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,11 +61,11 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: if [ -n "$ANTHROPIC_API_KEY" ]; then npm install --no-save --no-audit --no-fund @anthropic-ai/sdk; fi
       - name: Replay setups
-        if: ${{ inputs.replay }}
+        if: ${{ !inputs.dry && inputs.replay }}
         working-directory: stocks
         run: npx -y tsx@4 scripts/replay-setups.ts 120
       - name: Send setup watchlist
-        if: ${{ inputs.setups }}
+        if: ${{ !inputs.dry && inputs.setups }}
         working-directory: stocks
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.STOCK_TELEGRAM_BOT_TOKEN || secrets.TELEGRAM_BOT_TOKEN }}
@@ -67,7 +74,7 @@ jobs:
           MAX_PRICE: ${{ inputs.max_price }}
         run: npx -y tsx@4 scripts/send-setups.ts "Monday"
       - name: Find my Telegram chat id
-        if: ${{ inputs.whoami && !inputs.test }}
+        if: ${{ !inputs.dry && inputs.whoami && !inputs.test }}
         working-directory: stocks
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.STOCK_TELEGRAM_BOT_TOKEN || secrets.TELEGRAM_BOT_TOKEN }}
@@ -80,7 +87,7 @@ jobs:
           key: stock-alerts-state-${{ github.run_id }}
           restore-keys: stock-alerts-state-
       - name: Send test message
-        if: ${{ inputs.test }}
+        if: ${{ !inputs.dry && inputs.test }}
         working-directory: stocks
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.STOCK_TELEGRAM_BOT_TOKEN || secrets.TELEGRAM_BOT_TOKEN }}
@@ -90,7 +97,7 @@ jobs:
           DATA_DIR: .data
         run: npx -y tsx@4 scripts/run-alerts.ts
       - name: Send watchlist digests
-        if: ${{ inputs.digest && !inputs.test }}
+        if: ${{ !inputs.dry && inputs.digest && !inputs.test }}
         working-directory: stocks
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.STOCK_TELEGRAM_BOT_TOKEN || secrets.TELEGRAM_BOT_TOKEN }}
@@ -103,23 +110,41 @@ jobs:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           DATA_DIR: .data
         run: npx -y tsx@4 scripts/run-alerts.ts
+      - name: Load the latest discovery shortlist
+        if: ${{ !inputs.whoami && !inputs.replay && !inputs.setups && !inputs.test && !inputs.digest }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs=$(gh run list --workflow nse-discovery.yml --branch "$GITHUB_REF_NAME" --status success --limit 7 --json databaseId --jq '.[].databaseId') || exit 0
+          for run_id in $runs; do
+            if gh run download "$run_id" --name nse-discovery --dir "$RUNNER_TEMP/nse-discovery"; then
+              break
+            fi
+          done
       - name: Run alert check
         if: ${{ !inputs.whoami && !inputs.replay && !inputs.setups && !inputs.test && !inputs.digest }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.STOCK_TELEGRAM_BOT_TOKEN || secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.STOCK_TELEGRAM_CHAT_ID || secrets.TELEGRAM_CHAT_ID }}
+          NSE_DISCOVERY_REPORT: ${{ runner.temp }}/nse-discovery/latest.json
           ALERT_STOCKS: ${{ vars.ALERT_STOCKS }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ASK_MODEL: ${{ vars.ASK_MODEL }}
           LLM_BASE_URL: ${{ vars.LLM_BASE_URL }}
           LLM_MODEL: ${{ vars.LLM_MODEL }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          DRY_RUN: ${{ inputs.dry }}
           FORCE: ${{ inputs.force && '1' || '' }}
           DATA_DIR: .data
         working-directory: stocks
-        run: npx -y tsx@4 scripts/run-alerts.ts
+        run: |
+          if [ "$DRY_RUN" = true ]; then
+            env -u TELEGRAM_BOT_TOKEN -u TELEGRAM_CHAT_ID npx -y tsx@4 scripts/run-alerts.ts --dry
+          else
+            npx -y tsx@4 scripts/run-alerts.ts
+          fi
       - name: Save alert state
-        if: ${{ !inputs.whoami && !inputs.replay && !inputs.setups }}
+        if: ${{ !cancelled() && !inputs.dry && !inputs.whoami && !inputs.replay && !inputs.setups }}
         uses: actions/cache/save@v4
         with:
           path: stocks/.data

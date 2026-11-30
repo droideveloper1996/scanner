@@ -1,0 +1,7 @@
+{
+  "2026-12-01": [
+    {"symbol": "IDFCFIRSTB", "trigger": 88.99, "stop": 87.01, "target": 92.95},
+    {"symbol": "VMM", "trigger": 100.00, "stop": 97.82, "target": 104.36},
+    {"symbol": "PWL", "trigger": 141.10, "stop": 138.70, "target": 145.90}
+  ]
+}

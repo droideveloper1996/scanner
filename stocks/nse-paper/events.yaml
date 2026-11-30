@@ -1,0 +1,5 @@
+# Maintain by hand (or script it). symbol "*" = market-wide. Dates are YYYY-MM-DD.
+# NSE blocks many cloud IPs, so scraping the corporate calendar from GitHub runners is unreliable.
+events: []
+# - {date: 2026-12-10, symbol: "*", name: "RBI MPC outcome (VERIFY DATE)"}
+# - {date: 2026-12-12, symbol: "INFY.NS", name: "Q3 results (VERIFY DATE)"}

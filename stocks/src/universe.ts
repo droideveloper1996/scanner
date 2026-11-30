@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 /** NSE names the scanner watches (same list as the Markets Desk Levels page). Set ALERT_STOCKS="RELIANCE,TCS" to change. */
 export const NAMES: Record<string, string> = {
   NIFTY: 'Nifty 50', BANKNIFTY: 'Bank Nifty', RELIANCE: 'Reliance Industries', HDFCBANK: 'HDFC Bank', ICICIBANK: 'ICICI Bank', INFY: 'Infosys',
@@ -7,6 +9,8 @@ export const NAMES: Record<string, string> = {
   SUZLON: 'Suzlon Energy', NETWEB: 'Netweb Technologies', PERSISTENT: 'Persistent Systems', KPITTECH: 'KPIT Technologies', HCLTECH: 'HCL Technologies',
   HEROMOTOCO: 'Hero MotoCorp', JAMNAAUTO: 'Jamna Auto', CASTROLIND: 'Castrol India', KOTAKBANK: 'Kotak Mahindra Bank', GLAND: 'Gland Pharma',
   LGEINDIA: 'LG Electronics India', MEESHO: 'Meesho', AETHER: 'Aether Industries', GPPL: 'Gujarat Pipavav Port', HAL: 'Hindustan Aeronautics',
+  GREAVESCOT: 'Greaves Cotton', TRENT: 'Trent', SHUKRAMED: 'Shukra Medtech',
+  MILKYMIST: 'Milky Mist Dairy Food', MAHABANK: 'Bank of Maharashtra',
   SYNCOMF: 'Syncom Formulations', GRAUWEIL: 'Grauer & Weil', INDHOTEL: 'Indian Hotels', SWIGGY: 'Swiggy',
 };
 /** Liquid NSE names that usually trade under ₹500 (Abhishek, 24 Oct 2026). The price filter is applied live, so names that cross ₹500 drop out of the under-₹500 section on their own. */
@@ -20,8 +24,26 @@ export const UNDER500: Record<string, string> = {
 };
 Object.assign(NAMES, UNDER500);
 export const INDEXES = new Set(['NIFTY', 'BANKNIFTY']);
-export const watchList = (): string[] => {
-  const env = process.env.ALERT_STOCKS;
-  const l = env ? env.split(',').map(s => s.trim().toUpperCase()).filter(Boolean) : Object.keys(NAMES);
-  return [...new Set(l)].slice(0, 120);
-};
+export function discoverySymbols(report: unknown, now = Date.now()): string[] {
+  if (!report || typeof report !== 'object' || !('date' in report) || typeof report.date !== 'string'
+      || !('intraday_symbols' in report) || !Array.isArray(report.intraday_symbols)) return [];
+  const today = new Date(now + 330 * 60_000).toISOString().slice(0, 10);
+  const age = (Date.parse(today) - Date.parse(report.date)) / 86_400_000;
+  if (!Number.isFinite(age) || age < 0 || age > 7) return [];
+  return [...new Set(report.intraday_symbols.filter(
+    (symbol): symbol is string => typeof symbol === 'string' && /^[A-Z0-9&-]{1,20}$/.test(symbol),
+  ))].slice(0, 8);
+}
+
+export function readDiscovery(): unknown {
+  try {
+    const report = process.env.NSE_DISCOVERY_REPORT || new URL('../nse-paper/data/discovery/latest.json', import.meta.url);
+    return JSON.parse(readFileSync(report, 'utf8'));
+  } catch { return null; }
+}
+
+export function watchList(report = readDiscovery()): string[] {
+  const configured = process.env.ALERT_STOCKS;
+  if (configured) return [...new Set(configured.split(',').map(symbol => symbol.trim().toUpperCase()).filter(Boolean))].slice(0, 120);
+  return [...new Set([...Object.keys(NAMES), ...discoverySymbols(report)])].slice(0, 120);
+}

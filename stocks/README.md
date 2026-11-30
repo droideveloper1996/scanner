@@ -37,3 +37,98 @@ The `schedule:` crons stay as a fallback; extra runs are harmless (the bot-state
 4. Actions tab -> stock-alerts -> Run workflow with "force" ticked to test outside market hours.
 
 Thresholds (src/alerts.ts) are first guesses, not tuned on history.
+
+## Daily NSE paper research
+
+The [daily NSE paper sleeve](nse-paper/README.md) adds end-of-day screening,
+a paper journal, and a local browser dashboard alongside the intraday alerts.
+
+## Candle pressure and paper alerts
+
+The existing `stock-alerts` workflow sends the following cards using the
+stock bot's configured Telegram destinations. It checks closed 15-minute
+candles for NSE shares in the alert universe. Extra personal watchlist
+symbols go through the personal alert route.
+
+- **Pre-momentum.** Buy or sell pressure is building near the previous range
+  on at least 1.25× normal volume at that time of day. The card gives the
+  close needed to confirm and the opposite level to watch. It sends at most
+  once per symbol and direction each IST session.
+- **Paper entry.** A close through the previous candle's range confirms the
+  pressure with at least 1.25× relative volume. The card gives the closing
+  reference price, stop at the confirmation candle's opposite extreme, and
+  a 2R target. The bot tracks one active intraday plan per symbol.
+- **Paper exit.** The bot sends an alert at the simulated stop, target, or
+  regular session close. It evaluates only candles after the entry signal
+  and uses the stop first when both levels touch in the same candle. A
+  missing exit stays unpriced and is reported when the session rolls over.
+- **Pre-event.** Edit [events.json](events.json) to add dated company or
+  market events with an official HTTPS source. Use the NSE symbol without
+  `.NS`, or `*` for a market-wide event. Each event sends once, on the
+  first scheduled run within two calendar days of the start. Stock-specific
+  calendar alerts match the shared alert universe.
+
+All entry and exit levels are paper references. Candle pressure is estimated
+from price action. Volume is the candle's total traded shares, with relative
+volume using the median for that 15-minute slot over up to ten earlier
+sessions. Yahoo data and GitHub's schedule can delay alerts.
+
+Run `npm test` from `stocks/` with Node.js 22. The alert-flow test uses mocked
+Yahoo and Telegram responses and verifies state persistence and deduplication.
+
+## Full NSE discovery
+
+The [NSE discovery scanner](nse-paper/README.md#full-nse-discovery) checks the
+full NSE main-board and SME equity universe after the close. The stock alert
+workflow can follow up to eight recent low-price watch candidates intraday
+when the default alert universe is in use.
+
+## Personal alert filters
+
+Send these commands to the stock Telegram bot:
+
+| Command | Effect |
+| --- | --- |
+| `/filters` | Show the active filters for this chat |
+| `/filters price 100 500` | Keep underlying shares priced ₹100–₹500, inclusive |
+| `/filters industry Banking, IT` | Keep either named industry |
+| `/filters industries` | List the maintained screening categories |
+| `/filters price off` or `/filters industry off` | Clear just that criterion |
+| `/filters reset` | Clear both criteria |
+
+Price and industry must both match when both filters are set. Filters apply
+to setup broadcasts, stock-event reminders, and intraday stock alerts,
+including price triggers on the personal watchlist. Market-wide calendar
+reminders still arrive. Index alerts are excluded while filters are active.
+A stock with missing price or industry data is excluded only when that
+criterion is set. Industry tags are maintained in the repo's screening
+map. Direct stock lookups, personal watchlist digests, and news messages
+continue to use their existing routing.
+
+Paper entry and exit alerts show **Symbol, Price, Entry, SL, Target, and
+Exit** in a fixed-width INR table. Price is the observed candle close.
+Exit is the simulated fill, which can differ from the candle close. Exit
+alerts match the filter against the original entry reference, so a move
+outside the price range does not hide an exit.
+
+## Automated next-session paper plans
+
+The stock workflow checks the plans in `paper-plans.json` on their named
+IST trading date. On other sessions, the latest discovery report can add up
+to four liquid watch candidates with triggers under ₹150. Each plan is
+evaluated on its first session with usable candles. With an explicit
+`ALERT_STOCKS` universe, automatic discovery plans are limited to that
+universe. Dated plans explicitly add the listed symbols for the day.
+
+The bot waits for a completed 15-minute close strictly above the trigger.
+If price moves above the maximum reference, the bot waits for a subsequent
+candle to test within 0.25% of the trigger and close back above it. The
+reference ceiling preserves at least 1.5R after modeled 25 bps round-trip
+costs and limits the entry gap to half the planned stop distance. A close
+at or below the stop before confirmation invalidates the plan.
+
+The Telegram table uses the confirmation candle's closing price as an
+illustrative entry. Yahoo OHLCV has no verified live bid, ask or market
+depth, so execution remains unverified. These particular alerts describe
+plan validation. The separate 15-minute candle-pressure strategy continues
+to track its own paper entries and exits.

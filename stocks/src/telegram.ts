@@ -4,6 +4,7 @@ const API = () => process.env.TELEGRAM_API_BASE || 'https://api.telegram.org';
 export const telegramConfigured = () => Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID);
 
 import { getStore } from './store.ts';
+import { loadAlertFilters, matchesFilter, type FilterBook, type StockCard } from './alert-filters.ts';
 
 type Subs = { ids: number[]; offset: number; cmds?: number };
 const SUBS_KEY = 'stock-telegram-subscribers';
@@ -24,12 +25,12 @@ export async function tg(method: string, body: unknown) {
 export async function syncSubscribers(): Promise<number[]> {
   const store = getStore();
   const subs = (await store.get<Subs>(SUBS_KEY)) ?? { ids: [], offset: 0 };
-  if ((subs.cmds ?? 0) < 2) {   // once: show the watchlist commands in Telegram's menu
+  if ((subs.cmds ?? 0) < 3) {   // once: show the watchlist commands in Telegram's menu
     const c = await tg('setMyCommands', { commands: [
       { command: 'ask', description: 'Ask about a stock: /ask Tata Motors: is it near support?' }, { command: 'watch', description: 'Follow a stock: /watch Tata Motors' }, { command: 'unwatch', description: 'Stop following a stock' },
       { command: 'list', description: 'Your stocks with today\'s stance' }, { command: 'check', description: 'One research card, no subscribe' },
-      { command: 'help', description: 'How it works' }, { command: 'stop', description: 'Stop all messages' }] }).catch(() => ({ ok: false }));
-    if (c.ok) { subs.cmds = 2; await store.set(SUBS_KEY, subs); }
+      { command: 'filters', description: 'Set alert price range and industries' }, { command: 'help', description: 'How it works' }, { command: 'stop', description: 'Stop all messages' }] }).catch(() => ({ ok: false }));
+    if (c.ok) { subs.cmds = 3; await store.set(SUBS_KEY, subs); }
   }
   const r = await tg('getUpdates', { offset: subs.offset, timeout: 0, allowed_updates: ['message', 'my_chat_member'] });
   if (!r.ok) return subs.ids;
@@ -80,18 +81,42 @@ export async function sendTo(chat: string | number, html: string): Promise<{ ok:
 
 /** Sends to the owner chat and every subscriber. Throws only if the owner chat fails (so the run is retried);
  *  subscribers who blocked the bot are dropped. */
-export async function sendTelegram(html: string): Promise<{ sent: number }> {
-  const owner = process.env.TELEGRAM_CHAT_ID;
+export function sendTelegram(html: string) {
+  return broadcast(() => html);
+}
+
+export async function sendStockCards<T extends StockCard>(cards: T[], render: (matches: T[]) => string) {
+  let filters: FilterBook | undefined;
+  const delivered = new Set<T>();
+  const matches = new Map<string, T[]>();
+  const result = await broadcast(async chat => {
+    filters ??= await loadAlertFilters();
+    const selected = cards.filter(card => matchesFilter(card, filters![String(chat)]));
+    if (!selected.length) return null;
+    matches.set(String(chat), selected);
+    return render(selected);
+  }, chat => {
+    for (const card of matches.get(String(chat)) ?? []) delivered.add(card);
+  });
+  return { ...result, delivered };
+}
+
+async function broadcast(body: (chat: string | number) => string | null | Promise<string | null>,
+                         onSent?: (chat: string | number) => void) {
+  const owner = process.env.TELEGRAM_CHAT_ID?.trim();
   if (!process.env.TELEGRAM_BOT_TOKEN || !owner) throw new Error('TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are not set');
   const subs = await syncSubscribers().catch(() => [] as number[]);
-  const send = (chat: string | number) => sendTo(chat, html);
-  const r = await send(owner);
-  if (!r.ok) throw new Error(`Telegram HTTP ${r.status}`);
-  let sent = 1; const gone: number[] = [];
-  for (const id of subs) {
-    if (String(id) === owner.trim()) continue;
-    const x = await send(id);
-    if (x.ok) sent++; else if (x.status === 403 || x.status === 400) gone.push(id);
+  let sent = 0;
+  const gone: number[] = [];
+  for (const chat of [owner, ...subs.filter(id => String(id) !== owner)]) {
+    const html = await body(chat);
+    if (!html) continue;
+    const result = await sendTo(chat, html);
+    if (result.ok) {
+      sent++;
+      onSent?.(chat);
+    } else if (chat === owner) throw new Error('Telegram HTTP ' + result.status);
+    else if (result.status === 403 || result.status === 400) gone.push(Number(chat));
   }
   if (gone.length) {
     const store = getStore(); const c = (await store.get<Subs>(SUBS_KEY)) ?? { ids: [], offset: 0 };

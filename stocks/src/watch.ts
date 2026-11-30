@@ -9,6 +9,7 @@ import { getBars, UpstreamError } from './yahoo.ts';
 import { NAMES, INDEXES } from './universe.ts';
 import { getStore } from './store.ts';
 import { setupCheck } from './setups.ts';
+import { loadAlertFilters, matchesFilter, updateFilters } from './alert-filters.ts';
 
 export type WatchState = {
   users: Record<string, string[]>;            // chat id -> symbols
@@ -161,7 +162,7 @@ export async function advise(sym: string, name: string, now = Date.now(), nifty?
 
 /* ---------- commands ---------- */
 export const HELP = '<b>Stock watchlist</b>\nSend a stock name or symbol (e.g. <code>Tata Motors</code> or <code>SWIGGY</code>) to subscribe to it. You get a research card now, a pre-market update for your list each trading day, and ⭐ alerts in market hours when one of your stocks moves 3/5/8% on the day, breaks its 20-day or 52-week high/low, or crosses its 200-day average, plus headlines that name it.\n\n' +
-  '/watch NAME · add (same as just typing it)\n/ask NAME: question · ask about one stock (e.g. /ask Tata Motors: is it near support?)\n/unwatch NAME · remove\n/list · your stocks with today\'s stance\n/check NAME · one card without subscribing\n/stop · stop all messages\n\n' +
+  '/watch NAME · add (same as just typing it)\n/ask NAME: question · ask about one stock (e.g. /ask Tata Motors: is it near support?)\n/unwatch NAME · remove\n/list · your stocks with today\'s stance\n/check NAME · one card without subscribing\n/filters · set alert price range and industries\n/stop · stop all messages\n\n' +
   `Up to ${MAX_PER_USER} stocks each. The bot reads messages every 5-10 minutes, so replies are not instant. Rules-based research from public price data and headlines, not investment advice.`;
 const NOISE = /^(hi|hello|hey|hii+|ok|okay|thanks|thank you|thx|start|yes|no|test|👍)$/i;
 
@@ -170,10 +171,11 @@ export async function handleMessage(chat: number, text: string, send: (chat: num
   const t = text.trim();
   const m = t.match(/^\/(\w+)(?:@\w+)?\s*([\s\S]*)$/);
   const cmd = m ? m[1].toLowerCase() : 'watch', arg = m ? m[2].trim() : t;
-  if (m && !['watch', 'add', 'sub', 'subscribe', 'unwatch', 'remove', 'del', 'list', 'my', 'mylist', 'check', 'advice', 'help', 'ask'].includes(cmd)) return false;
+  if (m && !['watch', 'add', 'sub', 'subscribe', 'unwatch', 'remove', 'del', 'list', 'my', 'mylist', 'check', 'advice', 'help', 'ask', 'filters', 'filter'].includes(cmd)) return false;
   if (!m && (NOISE.test(t) || t.length < 2)) return false;
   const id = String(chat);
 
+  if (cmd === 'filters' || cmd === 'filter') { await send(chat, await updateFilters(chat, arg)); return true; }
   if (cmd === 'help') { await send(chat, HELP); return true; }
   if (cmd === 'ask') { const { handleAsk } = await import('./ask.ts'); await handleAsk(chat, arg, send); return true; }
 
@@ -271,6 +273,7 @@ export const MOVE_STEPS = [3, 5, 8];   // % from the previous close; each fires 
  *  Each trigger fires once per stock per day. Returns one message per chat (only that chat's stocks). */
 export async function personalTriggers(w: WatchState, m15: Record<string, Bar[]>, now: number): Promise<Record<string, string>> {
   const store = getStore(), today = istDay(now);
+  const filters = await loadAlertFilters();
   const st = (await store.get<TrigState>(TRIG_KEY)) ?? { day: '', levels: {}, fired: {} };
   if (st.day !== today) { st.day = today; st.fired = {}; }
   const lines: Record<string, string> = {};
@@ -291,6 +294,9 @@ export async function personalTriggers(w: WatchState, m15: Record<string, Bar[]>
     const c = bars.filter(b => istDay(b.t) === today && now >= Math.min(b.t + 15 * 60e3, Date.UTC(new Date(b.t).getUTCFullYear(), new Date(b.t).getUTCMonth(), new Date(b.t).getUTCDate(), 10, 0)));
     if (!c.length) continue;
     const px = c[c.length - 1].c, chg = pct(px, lv.prev);
+    const recipients = Object.entries(w.users).filter(([id, syms]) => syms.includes(sym)
+      && matchesFilter({ sym, price: px }, filters[id]));
+    if (!recipients.length) continue;
     const fired = st.fired[sym] ?? (st.fired[sym] = []);
     const hits: string[] = [];
     const fire = (key: string, text: string) => { if (!fired.includes(key)) { fired.push(key); hits.push(text); } };
@@ -310,7 +316,7 @@ export async function personalTriggers(w: WatchState, m15: Record<string, Bar[]>
     }
     if (!hits.length) continue;
     const block = `⭐ <b><a href="https://www.tradingview.com/chart/?symbol=NSE:${encodeURIComponent(sym.replace('&', '_'))}">${esc(sym)}</a></b>${w.names[sym] && w.names[sym] !== sym ? ' · ' + esc(w.names[sym]) : ''}\n` + hits.join('\n');
-    for (const [id, syms] of Object.entries(w.users)) if (syms.includes(sym)) lines[id] = (lines[id] ? lines[id] + '\n\n' : '') + block;
+    for (const [id] of recipients) lines[id] = (lines[id] ? lines[id] + '\n\n' : '') + block;
   }
   for (const k of Object.keys(st.levels)) if (!watchedSyms(w).includes(k)) delete st.levels[k];
   await store.set(TRIG_KEY, st);
