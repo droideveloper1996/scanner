@@ -67,3 +67,16 @@ class DiscoveryTests(unittest.TestCase):
         result = D.next_session_plans(examples)
         self.assertEqual([row["symbol"] for row in result], ["A", "B", "D", "E"])
         self.assertEqual(result[2]["stop"], 194)
+
+    def test_watchlist_date_follows_calendar(self):
+        from src.discovery_image import date_heading
+
+        for close, expected in (
+            (date(2026, 11, 30), "Tuesday, 1 December"),
+            (date(2026, 11, 27), "Monday, 30 November"),
+            (date(2026, 12, 24), "Monday, 28 December"),
+        ):
+            session = D.next_regular_session(close)
+            self.assertEqual(date_heading({"next_session": session.isoformat()}), expected)
+        self.assertIsNone(D.next_regular_session(date(2026, 12, 31)))
+        self.assertEqual(date_heading({"next_session": None}), "Next NSE session")

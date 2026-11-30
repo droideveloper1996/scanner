@@ -1,0 +1,5 @@
+{
+  "round_trip_cost": 0.0025,
+  "min_net_reward_risk": 1.5,
+  "max_entry_gap_r": 0.5
+}

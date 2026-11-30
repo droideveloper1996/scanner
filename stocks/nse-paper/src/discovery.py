@@ -272,6 +272,15 @@ def digest(report):
     return "\n".join(lines)
 
 
+def next_regular_session(session):
+    calendar_path = Path(__file__).resolve().parents[1] / "nse-holidays.json"
+    calendar = json.loads(calendar_path.read_text(encoding="utf-8"))
+    candidate = session + timedelta(days=1)
+    while candidate.weekday() >= 5 or candidate.isoformat() in calendar.get(str(candidate.year), {}).get("dates", []):
+        candidate += timedelta(days=1)
+    return candidate if str(candidate.year) in calendar else None
+
+
 def run(session, cache, output, penny_max, min_turnover):
     current = bhavcopy(session, cache)
     with ThreadPoolExecutor(max_workers=4) as executor:
@@ -300,14 +309,12 @@ def run(session, cache, output, penny_max, min_turnover):
         raise ValueError(f"Only {observed}/{listed_now} registered securities matched today's file. Discovery withheld.")
     watch_symbols = [row["symbol"] for row in watches if row["low_price"]][:8]
     automatic_plans = next_session_plans(watches)
-    next_date = session + timedelta(days=1)
-    while next_date.weekday() >= 5:
-        next_date += timedelta(days=1)
+    next_date = next_regular_session(session)
     plan_file = Path(__file__).resolve().parents[2] / "paper-plans.json"
-    pinned = json.loads(plan_file.read_text()).get(next_date.isoformat(), []) if plan_file.is_file() else []
+    pinned = json.loads(plan_file.read_text()).get(next_date.isoformat(), []) if next_date and plan_file.is_file() else []
     prices = {row["symbol"]: row.get("close") for row in rows}
     display_plans = [plan | {"price": prices.get(plan["symbol"])} for plan in (pinned or automatic_plans)]
-    report = dict(date=session.isoformat(), source="NSE equity/SME registers and capital-market bhavcopy",
+    report = dict(date=session.isoformat(), next_session=next_date.isoformat() if next_date else None, source="NSE equity/SME registers and capital-market bhavcopy",
                   history_dates=[day.isoformat() for day, _ in available], penny_max=penny_max,
                   min_turnover_lakh=min_turnover / 1e5, watches=watches, risks=risks,
                   download_errors=[f"{day}: {error}" for day, _, error in downloaded if error],

@@ -7,8 +7,8 @@ type Phase = 'watch' | 'retest' | 'confirmed' | 'invalid';
 export type PlanState = { key: string; session: string; last?: number; phase: Phase };
 export type PlanNotice = { kind: 'plan-retest' | 'plan-confirmed' | 'plan-invalid'; bar: Bar; retest: boolean };
 
-const COST = 0.0025;
-const MIN_NET_R = 1.5;
+const { round_trip_cost: COST, min_net_reward_risk: MIN_NET_R, max_entry_gap_r: MAX_GAP_R } =
+  JSON.parse(readFileSync(new URL('../plan-rules.json', import.meta.url), 'utf8'));
 
 export function netRewardRisk(plan: WatchPlan, price: number) {
   const cost = price * COST;
@@ -17,7 +17,7 @@ export function netRewardRisk(plan: WatchPlan, price: number) {
 
 export function maximumReference(plan: WatchPlan) {
   const rewardLimit = (plan.target + MIN_NET_R * plan.stop) / ((1 + MIN_NET_R) * (1 + COST));
-  const gapLimit = plan.trigger + 0.5 * (plan.trigger - plan.stop);
+  const gapLimit = plan.trigger + MAX_GAP_R * (plan.trigger - plan.stop);
   // Round down so the displayed amount is also acceptable.
   return Math.floor(Math.min(rewardLimit, gapLimit, plan.max_price ?? Infinity) * 100) / 100;
 }

@@ -128,3 +128,9 @@ available in the dashboard and GitHub artifact. The
 existing intraday workflow can load up to eight recent low-price discovery
 candidates in addition to its defaults. An explicit `ALERT_STOCKS` override
 continues to control the intraday universe. The bulk scan remains end-of-day.
+
+The PNG heading uses the next regular trading session from the NSE cash
+market calendar in `nse-holidays.json`. If the next year's holiday calendar
+is unavailable, it displays “Next NSE session” and still shows the dated
+close used for the scan. The image and Telegram alerts share the entry-cap
+rules in `stocks/plan-rules.json`.
